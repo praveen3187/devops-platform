@@ -1,0 +1,89 @@
+# Default values for devops-platform Helm chart
+# Override these with --set or a custom values file per environment
+
+replicaCount: 2
+
+image:
+  repository: <YOUR_ECR_URI>/devops-platform-api
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+service:
+  type: LoadBalancer
+  port: 80
+  targetPort: 5000
+
+# Horizontal Pod Autoscaler
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  limits:
+    cpu: "500m"
+    memory: "256Mi"
+
+# Liveness and readiness probes
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 5000
+  initialDelaySeconds: 15
+  periodSeconds: 20
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 5000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+# Rolling update strategy — zero downtime deployments
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+# Pod disruption budget — ensure at least 1 pod stays up during maintenance
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Environment variables injected into containers
+env:
+  - name: FLASK_ENV
+    value: "production"
+  - name: PORT
+    value: "5000"
+
+# Prometheus scraping annotations
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "5000"
+  prometheus.io/path: "/metrics"
+
+serviceAccount:
+  create: true
+  name: "devops-platform-sa"
+
+# Node affinity: prefer spread across availability zones
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - devops-platform
+          topologyKey: topology.kubernetes.io/zone
